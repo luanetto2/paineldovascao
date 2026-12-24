@@ -621,7 +621,8 @@ html, body { margin: 0; background: #0c0c0e; }
             <span class="vd-auto-lab">Escalar automático</span>
             <button class="vd-chip" type="button" data-auto-escalar="minutos">Mais minutos</button>
             <button class="vd-chip" type="button" data-auto-escalar="somados" hidden>Mais minutos somados</button>
-            <button class="vd-chip" type="button" data-auto-escalar="nota">Maior nota</button>
+            <button class="vd-chip" type="button" data-auto-escalar="pico">Maior nota</button>
+            <button class="vd-chip" type="button" data-auto-escalar="nota">Maior média</button>
           </div>
         </div>
         <p class="vd-nota vd-auto-leg" data-draw="auto-legenda" data-source="temporada"></p>
@@ -934,6 +935,8 @@ dash.calc('temporada', {
       const t = {};
       somar.forEach((k) => { t[k] = d3.sum(g, (r) => +r[k] || 0); });
       const notas = g.map((r) => r.nota).filter((v) => v != null && v !== '').map(Number);
+      /* o jogo de maior nota */
+      const pico = d3.greatest(g.filter((r) => r.nota != null && r.nota !== ''), (r) => +r.nota);
       const pos = d3.greatest(d3.rollups(g, (x) => x.length, (r) => r.posicao), (p) => p[1]);
       const m = t.minutos;
       /* há jogos sem xG no Sofascore: as contas de xG usam só os jogos que têm o dado */
@@ -947,6 +950,7 @@ dash.calc('temporada', {
         jogador, posicao: pos ? pos[0] : null, pos_campo: g[g.length - 1].pos_campo || null, jogos: g.length, minutos: m,
         minutos_temporada: melhor[1], temporada_mais_minutos: melhor[0],
         nota: notas.length ? r2(d3.mean(notas)) : null,
+        nota_max: pico ? +pico.nota : null, nota_max_jogo: pico ? `${pico.placar} ${pico.adversario}` : null, nota_max_data: pico ? pico.data : null,
         gols: t.gols, assistencias: t.assistencias, xg: gx.length ? r1(t.xg) : null,
         gols_menos_xg: gx.length ? r1(d3.sum(gx, (r) => +r.gols || 0) - t.xg) : null,
         finalizacoes: fin, finalizacoes_no_gol: t.finalizacoes_no_gol,
@@ -1277,17 +1281,17 @@ const encaixe = (tipo, r) => {
 };
 
 /* Escalação automática: preenche a formação com quem tem mais minutos numa temporada só, mais minutos somados
-   ou maior nota, cada um na sua posição */
+   maior nota num jogo só ('pico') ou maior média de notas ('nota'), cada um na sua posição */
 window.VD_autoEscalar = (criterio) => {
   const rows = linhas('temporada');
   if (!rows || !rows.length) return;
   const vagas = FORMACOES[param('formacao')] || FORMACOES['4-3-3'];
   const maxMin = d3.max(rows, (r) => r.minutos) || 0;
   const minNota = Math.max(270, Math.round(maxMin * 0.15));
-  const valor = criterio === 'nota' ? (r) => (r.minutos >= minNota && r.nota != null ? r.nota : null) : criterio === 'somados' ? (r) => r.minutos : (r) => r.minutos_temporada;
+  const valor = criterio === 'nota' ? (r) => (r.minutos >= minNota && r.nota != null ? r.nota : null) : criterio === 'pico' ? (r) => r.nota_max : criterio === 'somados' ? (r) => r.minutos : (r) => r.minutos_temporada;
   const usados = new Set(); const escolha = new Map();
   /* posição principal, outra posição dele, posição parecida; quem jogou pouco (menos de 15% do líder) só entra no fim, se sobrar vaga */
-  const piso = criterio === 'nota' ? 0 : 0.15 * (d3.max(rows, valor) || 0);
+  const piso = criterio === 'nota' || criterio === 'pico' ? 0 : 0.15 * (d3.max(rows, valor) || 0);
   [[0, 0, piso], [1, 1, piso], [2, 2, piso], [0, 0, 0], [1, 1, 0], [2, 2, 0]].forEach(([de, ate, minimo]) => {
     const pares = [];
     vagas.forEach(([vaga]) => {
@@ -1464,6 +1468,14 @@ dash.draw('auto-legenda', (el) => {
     b.setAttribute('aria-pressed', String(b.dataset.autoEscalar === auto));
   });
   const time = escala().map((e) => rows.find((r) => r.jogador === e.nome)).filter(Boolean);
+  if (time.length && auto === 'pico') {
+    el.textContent = `A melhor nota de cada um num jogo só: ${time.map((r) => `${r.jogador} ${fmt(r.nota_max, 'd1')} (${r.nota_max_jogo}, ${fmt(r.nota_max_data, 'data')})`).join(' · ')}`;
+    return;
+  }
+  if (time.length && auto === 'nota') {
+    el.textContent = `Média das notas nos jogos do filtro: ${time.map((r) => `${r.jogador} ${fmt(r.nota, 'd2')}`).join(' · ')}. Só entra quem jogou pelo menos 270 minutos e 15% dos minutos de quem mais jogou.`;
+    return;
+  }
   if (!varias || !time.length || (auto !== 'minutos' && auto !== 'somados')) { el.textContent = ''; return; }
   el.textContent = auto === 'minutos'
     ? `Cada um pela temporada em que mais jogou: ${time.map((r) => `${r.jogador} ${fmt(r.minutos_temporada, 'int')} min (${r.temporada_mais_minutos})`).join(' · ')}`
