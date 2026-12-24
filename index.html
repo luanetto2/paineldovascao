@@ -129,6 +129,14 @@ html, body { margin: 0; background: #0c0c0e; }
 .vd-sel { background: var(--vd-panel2); color: var(--vd-fg); border: 1px solid var(--vd-line); border-radius: 8px;
   padding: 7px 10px; font: inherit; font-size: 13px; min-width: 150px; max-width: 100%; }
 
+.vd-busca { background: var(--vd-panel2); color: var(--vd-fg); border: 1px solid var(--vd-line); border-radius: 8px;
+  padding: 7px 10px; font: inherit; font-size: 13px; min-width: 170px; max-width: 100%; }
+.vd-busca::placeholder { color: var(--vd-dim); }
+.vd-busca:focus-visible { outline: 2px solid var(--vd-gold); outline-offset: 1px; }
+.vd-vaga-lista .vd-busca { display: block; width: 100%; box-sizing: border-box; min-width: 0; margin-bottom: 4px; }
+.vd-vaga-lista [hidden] { display: none; }
+@media (max-width: 767px) { .vd-busca { font-size: 16px; } }
+
 .vd-pc { display: grid; gap: 14px; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
 .vd-perfil { overflow: hidden; }
 .vd-perfil > * { min-width: 0; }
@@ -386,6 +394,7 @@ html, body { margin: 0; background: #0c0c0e; }
       <h2>Ranking dos jogadores</h2>
       <p class="vd-nota">Clique no título de uma coluna para ordenar. Por 90 minutos compara quem jogou pouco com quem jogou muito.</p>
       <div class="vd-ctrl">
+        <label>Buscar jogador<input class="vd-busca" type="search" id="busca-jogador" placeholder="Digite o nome" autocomplete="off"></label>
         <label>Números<select class="vd-sel" data-param="modo">
           <option value="total">Total</option><option value="p90">Por 90 minutos</option>
         </select></label>
@@ -1232,29 +1241,34 @@ const escalados = () => { const v = dash.params().escalados; return Array.isArra
 /* Formações: cada vaga tem um código, a posição no campo (x da esquerda, y do topo; o Vasco ataca para cima) */
 const FORMACOES = {
   '4-3-3': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
-    ['MEI1', .27, .47], ['VOL', .5, .55], ['MEI2', .73, .47], ['PE', .17, .22], ['CA', .5, .16], ['PD', .83, .22]],
+    ['MEI1', .27, .47], ['MEI2', .5, .55], ['MEI3', .73, .47], ['PE', .17, .22], ['CA', .5, .16], ['PD', .83, .22]],
   '4-2-3-1': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
-    ['VOL1', .36, .56], ['VOL2', .64, .56], ['PE', .16, .36], ['MEI', .5, .38], ['PD', .84, .36], ['CA', .5, .15]],
+    ['MEI1', .36, .56], ['MEI2', .64, .56], ['PE', .16, .36], ['MEI3', .5, .38], ['PD', .84, .36], ['CA', .5, .15]],
   '4-4-2': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
-    ['ME', .15, .45], ['VOL1', .38, .53], ['VOL2', .62, .53], ['MD', .85, .45], ['CA1', .37, .19], ['CA2', .63, .19]],
+    ['ME', .15, .45], ['MEI1', .38, .53], ['MEI2', .62, .53], ['MD', .85, .45], ['CA1', .37, .19], ['CA2', .63, .19]],
   '3-5-2': [['GOL', .5, .9], ['ZAG1', .27, .73], ['ZAG2', .5, .76], ['ZAG3', .73, .73], ['ALE', .1, .48],
-    ['VOL1', .36, .56], ['MEI', .5, .42], ['VOL2', .64, .56], ['ALD', .9, .48], ['CA1', .37, .19], ['CA2', .63, .19]],
+    ['MEI1', .36, .56], ['MEI2', .5, .42], ['MEI3', .64, .56], ['ALD', .9, .48], ['CA1', .37, .19], ['CA2', .63, .19]],
 };
 const NOME_VAGA = {GOL: 'Goleiro', LE: 'Lateral esquerdo', LD: 'Lateral direito', ALE: 'Ala esquerdo', ALD: 'Ala direito',
-  ZAG: 'Zagueiro', VOL: 'Volante', MEI: 'Meia', ME: 'Meia pela esquerda', MD: 'Meia pela direita',
+  ZAG: 'Zagueiro', MEI: 'Meio-campista', ME: 'Meia pela esquerda', MD: 'Meia pela direita',
   PE: 'Ponta esquerda', PD: 'Ponta direita', CA: 'Atacante'};
 /* Grupo do Sofascore sugerido primeiro para cada vaga */
 const GRUPO_VAGA = {GOL: 'Goleiro', LE: 'Defensor', LD: 'Defensor', ALE: 'Defensor', ALD: 'Defensor', ZAG: 'Defensor',
-  VOL: 'Meio-campo', MEI: 'Meio-campo', ME: 'Meio-campo', MD: 'Meio-campo', PE: 'Atacante', PD: 'Atacante', CA: 'Atacante'};
+  MEI: 'Meio-campo', ME: 'Meio-campo', MD: 'Meio-campo', PE: 'Atacante', PD: 'Atacante', CA: 'Atacante'};
 const GRUPO_TITULO = {Goleiro: 'Goleiros', Defensor: 'Laterais e zagueiros', 'Meio-campo': 'Volantes e meias', Atacante: 'Pontas e atacantes'};
 const tipoVaga = (v) => v.replace(/\d/g, '');
 
 /* Quanto um jogador encaixa numa vaga, pela posição detalhada do Sofascore (pos_campo, a principal primeiro):
    0 = posição principal, 1 = outra posição dele, 2 = posição parecida, null = não joga ali */
-const PARECIDAS = {VOL: ['MEI'], MEI: ['VOL'], ALE: ['LE', 'ME', 'PE'], ALD: ['LD', 'MD', 'PD'], ME: ['PE', 'LE'], MD: ['PD', 'LD'],
+const PARECIDAS = {ALE: ['LE', 'ME', 'PE'], ALD: ['LD', 'MD', 'PD'], ME: ['PE', 'LE'], MD: ['PD', 'LD'],
   PE: ['ME', 'CA'], PD: ['MD', 'CA'], CA: ['PE', 'PD'], LE: ['ME'], LD: ['MD'], ZAG: [], GOL: []};
 const encaixe = (tipo, r) => {
   const lista = String(r.pos_campo || '').split(',').filter(Boolean);
+  /* o meio-campo é um grupo só: volante, segundo volante, meia e meia de lado disputam as mesmas vagas */
+  if (tipo === 'MEI') {
+    if (['VOL', 'MEI'].includes(lista[0])) return 0;
+    return lista.some((p) => ['VOL', 'MEI', 'ME', 'MD'].includes(p)) ? 1 : null;
+  }
   const i = lista.indexOf(tipo);
   if (i === 0) return 0;
   if (i > 0) return 1;
@@ -1289,6 +1303,11 @@ window.VD_autoEscalar = (criterio) => {
       escolha.set(vaga, r.jogador); usados.add(r.jogador);
     });
   });
+  /* no meio, os mais marcadores ficam nas vagas mais recuadas */
+  const marca = (nome) => { const l = String((rows.find((r) => r.jogador === nome) || {}).pos_campo || '').split(','); return l[0] === 'VOL' ? 2 : l.includes('VOL') ? 1 : 0; };
+  const meio = vagas.filter(([vaga]) => tipoVaga(vaga) === 'MEI' && escolha.has(vaga));
+  const nomesMeio = meio.map(([vaga]) => escolha.get(vaga)).sort((a, b) => marca(b) - marca(a));
+  meio.slice().sort((a, b) => b[2] - a[2]).forEach(([vaga], i) => escolha.set(vaga, nomesMeio[i]));
   const lst = vagas.filter(([vaga]) => escolha.has(vaga)).map(([vaga]) => `${vaga}|${escolha.get(vaga)}`);
   dash.setParams({escalados: lst.length ? lst : null, vaga: null, auto: lst.length ? criterio : null});
 };
@@ -1296,6 +1315,14 @@ document.querySelectorAll('[data-auto-escalar]').forEach((b) => b.addEventListen
 const escala = () => escalados().map((s) => { const i = String(s).indexOf('|'); return i < 0 ? {vaga: '', nome: s} : {vaga: s.slice(0, i), nome: s.slice(i + 1)}; });
 const listaEsc = (lst) => (lst.length ? lst.map((e) => `${e.vaga}|${e.nome}`) : null);
 /* a vaga com a lista aberta fica no parâmetro "vaga" */
+/* links antigos, de quando havia vaga de volante: passa para as vagas de meio-campo */
+if (escala().some((e) => /^VOL/.test(e.vaga))) {
+  const ordem = {'4-3-3': ['MEI1', 'VOL', 'MEI2'], '4-2-3-1': ['VOL1', 'VOL2', 'MEI'], '4-4-2': ['VOL1', 'VOL2'], '3-5-2': ['VOL1', 'MEI', 'VOL2']}[dash.params().formacao || '4-3-3'] || [];
+  dash.setParams({escalados: listaEsc(escala().map((e) => { const i = ordem.indexOf(e.vaga); return i < 0 ? e : {vaga: `MEI${i + 1}`, nome: e.nome}; })), vaga: null});
+}
+/* busca por nome sem ligar para acento nem maiúscula: todas as palavras digitadas têm de aparecer */
+const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const achaNome = (nome, busca) => { const n = semAcento(nome); return semAcento(busca).split(/\s+/).filter(Boolean).every((p) => n.includes(p)); };
 window.VD_abreVaga = (vaga) => dash.setParams({vaga: vaga || null});
 window.VD_poeNaVaga = (vaga, nome) => {
   let lst = escala().filter((e) => !nome || e.nome !== nome);
@@ -1317,6 +1344,11 @@ document.querySelectorAll('.vd-chip[data-comp]').forEach((b) => {
 });
 document.querySelectorAll('select.vd-sel[data-param]:not([data-draw])').forEach((s) => {
   s.addEventListener('change', () => dash.setParams({[s.dataset.param]: s.value}));
+});
+document.querySelectorAll('#busca-jogador').forEach((c) => {
+  let t;
+  c.value = param('busca');
+  c.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => dash.setParams({busca: c.value.trim() || null}), 180); });
 });
 document.querySelectorAll('#trocar-eixos').forEach((b) => {
   b.addEventListener('click', () => dash.setParams({x: param('y'), y: param('x')}));
@@ -1563,6 +1595,8 @@ dash.draw('campinho', (el) => {
   topo.append('b').text(NOME_VAGA[tipo]);
   topo.append('button').attr('type', 'button').attr('class', 'vd-vaga-x').attr('aria-label', 'Fechar').text('×')
     .on('click', () => window.VD_abreVaga(null));
+  const busca = box.append('input').attr('type', 'search').attr('class', 'vd-busca').attr('placeholder', 'Buscar jogador')
+    .attr('aria-label', 'Buscar jogador').attr('autocomplete', 'off');
   if (atual) {
     box.append('button').attr('type', 'button').attr('class', 'vd-vaga-tirar').text(`Tirar ${atual.nome}`)
       .on('click', () => window.VD_poeNaVaga(vaga, null));
@@ -1591,9 +1625,25 @@ dash.draw('campinho', (el) => {
   const abaixo = yv < H * 0.5;
   box.style('width', `${bw}px`).style('left', `${left}px`)
     .style(abaixo ? 'top' : 'bottom', `${abaixo ? yv + 44 : H - yv + 26}px`)
-    .style('max-height', `${Math.max(180, abaixo ? H - yv - 60 : yv - 40)}px`);
-  const primeiro = box.select('button.vd-vaga-j').node();
-  if (primeiro) primeiro.focus({preventScroll: true});
+    .style('max-height', `${Math.max(280, abaixo ? H - yv - 60 : yv - 40)}px`);
+  const vazio = box.append('p').attr('class', 'vd-nota vd-vaga-vazio').attr('hidden', '').text('Nenhum jogador com esse nome no filtro.');
+  const botoes = () => [...box.node().querySelectorAll('button.vd-vaga-j')];
+  busca.on('input', () => {
+    const q = busca.property('value');
+    botoes().forEach((b) => { b.hidden = !achaNome(b.firstChild.textContent, q); });
+    box.node().querySelectorAll('h4').forEach((h) => {
+      let n = h.nextElementSibling; let tem = false;
+      while (n && n.matches('button.vd-vaga-j')) { if (!n.hidden) tem = true; n = n.nextElementSibling; }
+      h.hidden = !tem;
+    });
+    vazio.property('hidden', botoes().some((b) => !b.hidden));
+    box.node().scrollTop = 0;
+  }).on('keydown', (ev) => {
+    if (ev.key === 'Escape') window.VD_abreVaga(null);
+    if (ev.key === 'Enter') { const b = botoes().find((x) => !x.hidden); if (b && busca.property('value').trim()) b.click(); }
+  });
+  /* no celular não puxa o teclado sozinho */
+  if (window.matchMedia('(pointer: fine)').matches) busca.node().focus({preventScroll: true});
 });
 
 dash.draw('ultimos', (el) => {
@@ -1702,7 +1752,8 @@ dash.draw('tb', (tbody) => {
   if (nome === 'total' || nome === 'p90') {
     const min = +param('tabmin') || 0;
     const pos = param('tabpos');
-    rows = rows.filter((r) => r.minutos >= min && (!pos || r.posicao === pos));
+    const q = param('busca');
+    rows = rows.filter((r) => r.minutos >= min && (!pos || r.posicao === pos) && (!q || achaNome(r.jogador, q)));
   }
   if (nome === 'jogos') rows.reverse();
   const ordem = ordemDe(nome);
