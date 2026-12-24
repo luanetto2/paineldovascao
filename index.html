@@ -1244,13 +1244,13 @@ const escalados = () => { const v = dash.params().escalados; return Array.isArra
 
 /* Formações: cada vaga tem um código, a posição no campo (x da esquerda, y do topo; o Vasco ataca para cima) */
 const FORMACOES = {
-  '4-3-3': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
+  '4-3-3': [['GOL', .5, .895], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
     ['MEI1', .27, .47], ['MEI2', .5, .55], ['MEI3', .73, .47], ['PE', .17, .22], ['CA', .5, .16], ['PD', .83, .22]],
-  '4-2-3-1': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
+  '4-2-3-1': [['GOL', .5, .895], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
     ['MEI1', .36, .56], ['MEI2', .64, .56], ['PE', .16, .36], ['MEI3', .5, .38], ['PD', .84, .36], ['CA', .5, .15]],
-  '4-4-2': [['GOL', .5, .9], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
+  '4-4-2': [['GOL', .5, .895], ['LE', .13, .68], ['ZAG1', .37, .74], ['ZAG2', .63, .74], ['LD', .87, .68],
     ['ME', .15, .45], ['MEI1', .38, .53], ['MEI2', .62, .53], ['MD', .85, .45], ['CA1', .37, .19], ['CA2', .63, .19]],
-  '3-5-2': [['GOL', .5, .9], ['ZAG1', .27, .73], ['ZAG2', .5, .76], ['ZAG3', .73, .73], ['ALE', .1, .48],
+  '3-5-2': [['GOL', .5, .895], ['ZAG1', .27, .73], ['ZAG2', .5, .72], ['ZAG3', .73, .73], ['ALE', .1, .48],
     ['MEI1', .36, .56], ['MEI2', .5, .42], ['MEI3', .64, .56], ['ALD', .9, .48], ['CA1', .37, .19], ['CA2', .63, .19]],
 };
 const NOME_VAGA = {GOL: 'Goleiro', LE: 'Lateral esquerdo', LD: 'Lateral direito', ALE: 'Ala esquerdo', ALD: 'Ala direito',
@@ -1473,13 +1473,13 @@ dash.draw('auto-legenda', (el) => {
     return;
   }
   if (time.length && auto === 'nota') {
-    el.textContent = `Média das notas nos jogos do filtro: ${time.map((r) => `${r.jogador} ${fmt(r.nota, 'd2')}`).join(' · ')}. Só entra quem jogou pelo menos 270 minutos e 15% dos minutos de quem mais jogou.`;
+    el.textContent = 'O número é a média das notas nos jogos do filtro. Só entra quem jogou pelo menos 270 minutos e 15% dos minutos de quem mais jogou.';
     return;
   }
   if (!varias || !time.length || (auto !== 'minutos' && auto !== 'somados')) { el.textContent = ''; return; }
   el.textContent = auto === 'minutos'
-    ? `Cada um pela temporada em que mais jogou: ${time.map((r) => `${r.jogador} ${fmt(r.minutos_temporada, 'int')} min (${r.temporada_mais_minutos})`).join(' · ')}`
-    : `Minutos de todas as temporadas somados: ${time.map((r) => `${r.jogador} ${fmt(r.minutos, 'int')}`).join(' · ')}`;
+    ? 'O número são os minutos de cada um na temporada em que mais jogou, com o ano entre parênteses.'
+    : 'O número são os minutos de todas as temporadas somados.';
 });
 
 dash.draw('frase-comp', (el) => {
@@ -1539,7 +1539,7 @@ dash.draw('sel-temporada', (sel) => {
 dash.draw('campinho', (el) => {
   const rows = linhas('temporada') || [];
   el.replaceChildren();
-  const W = el.clientWidth || 360; const H = Math.round(Math.min(600, W * 1.32));
+  const W = el.clientWidth || 360; const H = Math.round(Math.min(600, Math.max(545, W * 1.32)));
   const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H)
     .attr('role', 'img').attr('aria-label', 'Campo com as vagas da escalação');
   const pad = 10; const cw = W - 2 * pad; const ch = H - 2 * pad;
@@ -1562,6 +1562,22 @@ dash.draw('campinho', (el) => {
   const intrusos = new Set(ea && ea[0] && ea[0].nunca_juntos ? ea[0].intrusos_lista || [] : []);
   const sobrenome = (n) => { const p = n.split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; };
 
+  /* na escalação automática, o número que escalou cada um vai embaixo do nome */
+  const auto = param('auto'); const porNome = new Map(rows.map((r) => [r.jogador, r]));
+  const numeroAuto = (nome) => {
+    const r = porNome.get(nome);
+    if (!r) return '';
+    if (auto === 'pico') return fmt(r.nota_max, 'd1');
+    if (auto === 'nota') return fmt(r.nota, 'd2');
+    const min = W < 460 ? '' : ' min';
+    if (auto === 'somados') return fmt(r.minutos, 'int') + min;
+    if (auto === 'minutos') {
+      const ano = String(r.temporada_mais_minutos);
+      return fmt(r.minutos_temporada, 'int') + min + (param('temporada') === 'todas' ? ` (${W < 460 ? `’${ano.slice(2)}` : ano})` : '');
+    }
+    return '';
+  };
+
   vagas.forEach(([vaga, fx, fy]) => {
     const x = pad + cw * fx; const y = pad + ch * fy;
     const quem = naVaga.get(vaga);
@@ -1580,6 +1596,8 @@ dash.draw('campinho', (el) => {
         .text(String(quem.ordem));
       g.append('text').attr('text-anchor', 'middle').attr('y', 34).style('fill', '#f4f4f5').style('font-size', '12px').style('font-weight', 600)
         .text(W < 460 ? sobrenome(quem.nome) : quem.nome);
+      const num = numeroAuto(quem.nome);
+      if (num) g.append('text').attr('class', 'vd-num').attr('text-anchor', 'middle').attr('y', 48).style('fill', 'var(--vd-gold)').style('font-size', '12px').style('font-weight', 600).text(num);
     } else {
       g.append('circle').attr('r', 17).style('fill', 'rgba(255,255,255,.08)')
         .style('stroke', aberta ? 'var(--vd-gold)' : 'rgba(255,255,255,.55)').style('stroke-width', aberta ? 2.5 : 1.5).style('stroke-dasharray', '3 3');
@@ -1592,6 +1610,10 @@ dash.draw('campinho', (el) => {
     svg.append('text').attr('x', W / 2).attr('y', pad + ch * 0.31).attr('text-anchor', 'middle').style('fill', '#c4c4ca').style('font-size', '12px')
       .style('pointer-events', 'none').text('Clique no + de uma posição para escalar');
   }
+
+  /* contorno na cor do campo: o texto continua legível perto de outra bolinha ou das linhas */
+  svg.selectAll('g text').filter(function () { return Math.abs(+this.getAttribute('y')) > 20; })
+    .style('paint-order', 'stroke').style('stroke', '#10241a').style('stroke-width', '3px').style('stroke-linejoin', 'round');
 
   /* Lista que abre ao clicar numa vaga */
   const vaga = param('vaga');
