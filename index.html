@@ -170,6 +170,8 @@ html, body { margin: 0; background: #0c0c0e; }
 @media (max-width: 820px) { .vd-esc { grid-template-columns: 1fr; } }
 .vd-campo { min-height: 360px; position: relative; }
 .vd-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vd-chip[hidden] { display: none; }
+.vd-auto-leg:empty { display: none; }
 .vd-auto-lab { width: 100%; font-size: 11px; color: var(--vd-muted); text-transform: uppercase; letter-spacing: .05em; }
 .vd-vaga-lista { position: absolute; z-index: 5; overflow-y: auto; background: var(--vd-panel); border: 1px solid var(--vd-line); border-radius: 10px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
 .vd-vaga-topo { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; }
@@ -609,9 +611,11 @@ html, body { margin: 0; background: #0c0c0e; }
           <div class="vd-auto" role="group" aria-label="Escalar automaticamente">
             <span class="vd-auto-lab">Escalar automático</span>
             <button class="vd-chip" type="button" data-auto-escalar="minutos">Mais minutos</button>
+            <button class="vd-chip" type="button" data-auto-escalar="somados" hidden>Mais minutos somados</button>
             <button class="vd-chip" type="button" data-auto-escalar="nota">Maior nota</button>
           </div>
         </div>
+        <p class="vd-nota vd-auto-leg" data-draw="auto-legenda" data-source="temporada"></p>
         <div class="vd-campo" data-draw="campinho" data-source="temporada"></div>
         <div class="vd-ctrl" style="margin-top:12px">
           <label>Contar o jogo quando o jogador<select class="vd-sel" data-param="escmin">
@@ -927,9 +931,12 @@ dash.calc('temporada', {
       const gx = g.filter((r) => r.xg != null && r.xg !== '');
       const mx = d3.sum(gx, (r) => +r.minutos || 0);
       const p90 = (v) => (m > 0 ? r2((v / m) * 90) : null);
+      /* a temporada em que mais jogou, dentro do filtro */
+      const melhor = d3.greatest(d3.rollups(g, (x) => d3.sum(x, (r) => +r.minutos || 0), (r) => +r.temporada), (p) => p[1]) || [null, 0];
       const fin = t.finalizacoes_no_gol + t.finalizacoes_fora + t.chutes_bloqueados;
       return {
         jogador, posicao: pos ? pos[0] : null, pos_campo: g[g.length - 1].pos_campo || null, jogos: g.length, minutos: m,
+        minutos_temporada: melhor[1], temporada_mais_minutos: melhor[0],
         nota: notas.length ? r2(d3.mean(notas)) : null,
         gols: t.gols, assistencias: t.assistencias, xg: gx.length ? r1(t.xg) : null,
         gols_menos_xg: gx.length ? r1(d3.sum(gx, (r) => +r.gols || 0) - t.xg) : null,
@@ -1255,22 +1262,25 @@ const encaixe = (tipo, r) => {
   return null;
 };
 
-/* Escalação automática: preenche a formação com quem tem mais minutos ou maior nota, cada um na sua posição */
+/* Escalação automática: preenche a formação com quem tem mais minutos numa temporada só, mais minutos somados
+   ou maior nota, cada um na sua posição */
 window.VD_autoEscalar = (criterio) => {
   const rows = linhas('temporada');
   if (!rows || !rows.length) return;
   const vagas = FORMACOES[param('formacao')] || FORMACOES['4-3-3'];
   const maxMin = d3.max(rows, (r) => r.minutos) || 0;
   const minNota = Math.max(270, Math.round(maxMin * 0.15));
-  const valor = criterio === 'nota' ? (r) => (r.minutos >= minNota && r.nota != null ? r.nota : null) : (r) => r.minutos;
+  const valor = criterio === 'nota' ? (r) => (r.minutos >= minNota && r.nota != null ? r.nota : null) : criterio === 'somados' ? (r) => r.minutos : (r) => r.minutos_temporada;
   const usados = new Set(); const escolha = new Map();
-  [[0, 0], [1, 1], [2, 2]].forEach(([de, ate]) => {
+  /* posição principal, outra posição dele, posição parecida; quem jogou pouco (menos de 15% do líder) só entra no fim, se sobrar vaga */
+  const piso = criterio === 'nota' ? 0 : 0.15 * (d3.max(rows, valor) || 0);
+  [[0, 0, piso], [1, 1, piso], [2, 2, piso], [0, 0, 0], [1, 1, 0], [2, 2, 0]].forEach(([de, ate, minimo]) => {
     const pares = [];
     vagas.forEach(([vaga]) => {
       if (escolha.has(vaga)) return;
       rows.forEach((r) => {
         const f = encaixe(tipoVaga(vaga), r); const v = valor(r);
-        if (f != null && f >= de && f <= ate && v != null) pares.push({vaga, r, f, v});
+        if (f != null && f >= de && f <= ate && v != null && v >= minimo) pares.push({vaga, r, f, v});
       });
     });
     pares.sort((a, b) => b.v - a.v || a.f - b.f || b.r.minutos - a.r.minutos);
@@ -1280,7 +1290,7 @@ window.VD_autoEscalar = (criterio) => {
     });
   });
   const lst = vagas.filter(([vaga]) => escolha.has(vaga)).map(([vaga]) => `${vaga}|${escolha.get(vaga)}`);
-  dash.setParams({escalados: lst.length ? lst : null, vaga: null});
+  dash.setParams({escalados: lst.length ? lst : null, vaga: null, auto: lst.length ? criterio : null});
 };
 document.querySelectorAll('[data-auto-escalar]').forEach((b) => b.addEventListener('click', () => window.VD_autoEscalar(b.dataset.autoEscalar)));
 const escala = () => escalados().map((s) => { const i = String(s).indexOf('|'); return i < 0 ? {vaga: '', nome: s} : {vaga: s.slice(0, i), nome: s.slice(i + 1)}; });
@@ -1293,12 +1303,12 @@ window.VD_poeNaVaga = (vaga, nome) => {
   if (!nome) lst = lst.filter((e) => e.vaga !== vaga);
   else if (i >= 0) lst[i] = {vaga, nome};
   else lst.push({vaga, nome});
-  dash.setParams({escalados: listaEsc(lst), vaga: null});
+  dash.setParams({escalados: listaEsc(lst), vaga: null, auto: null});
 };
-document.querySelectorAll('#limpar-escalacao').forEach((b) => b.addEventListener('click', () => dash.setParams({escalados: null, vaga: null})));
+document.querySelectorAll('#limpar-escalacao').forEach((b) => b.addEventListener('click', () => dash.setParams({escalados: null, vaga: null, auto: null})));
 document.querySelectorAll('select#formacao').forEach((s) => s.addEventListener('change', () => {
   const vagas = new Set((FORMACOES[s.value] || []).map((v) => v[0]));
-  dash.setParams({formacao: s.value, vaga: null, escalados: listaEsc(escala().filter((e) => vagas.has(e.vaga)))});
+  dash.setParams({formacao: s.value, vaga: null, auto: null, escalados: listaEsc(escala().filter((e) => vagas.has(e.vaga)))});
 }));
 const param = (k) => { const v = dash.params()[k]; return v == null || v === '' ? PADROES[k] ?? '' : String(v); };
 
@@ -1408,6 +1418,24 @@ dash.draw('frase-xg', (el) => {
   if (!r || !r.jogos_xg) { el.replaceChildren(); return; }
   if (r.gols_xg === r.gols) { el.replaceChildren(' para ', b(fmt(r.xg, 'd1')), ' de xG'); return; }
   el.replaceChildren(' (nos ', b(fmt(r.jogos_xg, 'int')), ' jogos que têm xG, foram ', b(fmt(r.gols_xg, 'int')), ' gols para ', b(fmt(r.xg, 'd1')), ' de xG)');
+});
+
+/* De onde saiu o time automático, e os botões que valem para o filtro (somar só faz sentido com mais de uma temporada) */
+dash.draw('auto-legenda', (el) => {
+  const rows = linhas('temporada') || [];
+  const varias = param('temporada') === 'todas';
+  let auto = param('auto');
+  if (auto === 'somados' && !varias) auto = 'minutos';
+  document.querySelectorAll('[data-auto-escalar]').forEach((b) => {
+    if (b.dataset.autoEscalar === 'somados') b.hidden = !varias;
+    if (b.dataset.autoEscalar === 'minutos') b.textContent = varias ? 'Mais minutos numa temporada' : 'Mais minutos';
+    b.setAttribute('aria-pressed', String(b.dataset.autoEscalar === auto));
+  });
+  const time = escala().map((e) => rows.find((r) => r.jogador === e.nome)).filter(Boolean);
+  if (!varias || !time.length || (auto !== 'minutos' && auto !== 'somados')) { el.textContent = ''; return; }
+  el.textContent = auto === 'minutos'
+    ? `Cada um pela temporada em que mais jogou: ${time.map((r) => `${r.jogador} ${fmt(r.minutos_temporada, 'int')} min (${r.temporada_mais_minutos})`).join(' · ')}`
+    : `Minutos de todas as temporadas somados: ${time.map((r) => `${r.jogador} ${fmt(r.minutos, 'int')}`).join(' · ')}`;
 });
 
 dash.draw('frase-comp', (el) => {
